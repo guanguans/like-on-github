@@ -21,17 +21,41 @@ chrome.runtime.onMessage.addListener(function (req, sender, sendResponse) {
 });
 
 async function saveLike(params) {
-    var items = await chrome.storage.sync.get([
-        'owner', 'repo', 'path', 'token', 'committer_name', 'committer_email'
-    ]);
-
-    if (!params || !params.title || !params.url || !params.message ||
-        !items.owner || !items.repo || !items.path || !items.token ||
-        !items.committer_name || !items.committer_email) {
-        throw new Error('Complete the extension settings and all required fields before saving.');
+    var items;
+    try {
+        items = await chrome.storage.sync.get([
+            'owner', 'repo', 'path', 'token', 'committer_name', 'committer_email'
+        ]);
+    } catch (error) {
+        throw new Error('Could not read extension settings from Chrome storage.');
     }
 
-    var path = items.path.split('/').map(encodeURIComponent).join('/');
+    params = params || {};
+    var filePath = items.path;
+    if (filePath == null || (typeof filePath === 'string' && !filePath.trim())) {
+        filePath = 'README.md';
+    }
+    var fields = [
+        ['GitHub Username', items.owner],
+        ['Repository Name', items.repo],
+        ['Relative File Path', filePath],
+        ['API Token', items.token],
+        ['Committer Name', items.committer_name],
+        ['Committer Email', items.committer_email],
+        ['Title', params.title],
+        ['Page URL', params.url],
+        ['Comment', params.message]
+    ];
+    var missing = fields.filter(function (field) {
+        return typeof field[1] !== 'string' || !field[1].trim();
+    }).map(function (field) {
+        return field[0];
+    });
+    if (missing.length) {
+        throw new Error('Missing required fields: ' + missing.join(', ') + '.');
+    }
+
+    var path = filePath.split('/').map(encodeURIComponent).join('/');
     var repoUrl = 'https://api.github.com/repos/' + encodeURIComponent(items.owner) +
         '/' + encodeURIComponent(items.repo) + '/contents/' + path;
     var headers = {Authorization: 'token ' + items.token};

@@ -6,7 +6,8 @@
 function Options() {
 
     var fields = ["token", "path", "committer_name", "committer_email", "repo", "owner"],
-        quote_item = ".quote-item";
+        quote_item = ".quote-item",
+        saving = false;
 
     /**
      * Performs the UI bindings
@@ -14,8 +15,12 @@ function Options() {
     var bindUI = function () {
 
         // set value of fields
-        $.each(fields, function (key, item) {
-            chrome.storage.sync.get(item, function (o) {
+        chrome.storage.sync.get(fields, function (o) {
+            if (chrome.runtime.lastError) {
+                $(quote_item).text('Could not load settings from Chrome storage. Please try again.');
+                return;
+            }
+            $.each(fields, function (key, item) {
                 if (o[item]) {
                     $('#' + item).val(o[item]);
                 }
@@ -25,26 +30,32 @@ function Options() {
         $(document).on('click', '.btn-save', function (e) {
             e.preventDefault();
 
+            if (saving) {
+                return;
+            }
+            var values = {};
             $.each(fields, function (key, item) {
                 var value = $('#' + item).val().trim();
                 if (value) {
-                    save(item, value);
+                    values[item] = value;
                 }
             });
 
-            $(quote_item).html('Woohoo! Setting saved.');
+            values.path = values.path || 'README.md';
+            saving = true;
+            chrome.storage.sync.set(values, function () {
+                saving = false;
+                if (chrome.runtime.lastError) {
+                    $(quote_item).text('Could not save settings to Chrome storage. Please try again.');
+                    return;
+                }
+                if (!$('#path').val().trim()) {
+                    $('#path').val(values.path);
+                }
+                $(quote_item).text('Woohoo! Setting saved.');
+            });
             window.scrollTo(0, 0);
         });
-    };
-
-    /**
-     * Save value in user local storage
-     *
-     * @param name
-     * @param val
-     */
-    var save = function (name, val) {
-        chrome.storage.sync.set({[name]: val});
     };
 
     return {

@@ -8,6 +8,17 @@
  */
 (function () {
 
+    var closeTimer = null;
+
+    function appendLikeOnGithubHtml($container) {
+        if (!($container instanceof jQuery)) {
+            $container = $($container);
+        }
+
+        $container.append(Config.MAIN_TEMPLATE);
+        return $container;
+    }
+
     var Helper = {
 
         /**
@@ -15,6 +26,8 @@
          */
         closePopup: function () {
 
+            clearTimeout(closeTimer);
+            closeTimer = null;
             let $container = $(Config.EX_COTAINER);
 
             if ($container.length === 0) {
@@ -35,6 +48,8 @@
          * Gets the tab switcher element and makes it visible. If it cannot find the element creates it.
          */
         showPopup: function () {
+            clearTimeout(closeTimer);
+            closeTimer = null;
             let $container = $(Config.EX_COTAINER);
 
             // Some pages remove the tab switcher HTML by chance
@@ -66,7 +81,14 @@
             let title = $(Config.EX_INPUT_TITLE).val().trim(),
                 comment = $(Config.EX_INPUT_COMMENT).val().trim();
 
-            return !!(title && comment);
+            let missing = [];
+            if (!title) missing.push('Title');
+            if (!comment) missing.push('Comment');
+            if (missing.length) {
+                showError('Missing required fields: ' + missing.join(', ') + '.');
+                return false;
+            }
+            return true;
         },
     };
 
@@ -182,7 +204,8 @@
             $(Config.EX_ERROR_LINE).empty().append('Link pushed: ')
                 .append($('<a>').attr({href: link.href, target: '_blank', rel: 'noopener noreferrer'}).text('Click'))
                 .append(' (Popup will auto close after 5 secs)');
-            setTimeout(function () {
+            clearTimeout(closeTimer);
+            closeTimer = setTimeout(function () {
                 Helper.closePopup();
             }, 5000);
         });
@@ -195,21 +218,6 @@
      * @constructor
      */
     function LikeOnGithub() {
-
-        /**
-         * Appends the tab switcher HTML to the $container
-         *
-         * @param $container
-         * @returns {*}
-         */
-        function appendLikeOnGithubHtml($container) {
-            if (!($container instanceof jQuery)) {
-                $container = $($container);
-            }
-
-            $container.append(Config.MAIN_TEMPLATE);
-            return $container;
-        }
 
         return {
 
@@ -275,11 +283,12 @@
                     ActiveTab.get(function (activeTab) {
 
                         if (!activeTab) {
+                            showError('Could not read the current page. Refresh it and try again.');
                             return false;
                         }
 
                         $(Config.EX_INPUT_TITLE).val(activeTab.title);
-                        $(Config.EX_INPUT_URL).val(activeTab.url);
+                        $(Config.EX_INPUT_URL).val(activeTab.url || window.location.href);
                         $(Config.EX_INPUT_COMMENT).val('New Link: ' + activeTab.title);
                     });
                 });

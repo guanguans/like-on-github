@@ -13,7 +13,7 @@ The extension uses Chrome Manifest V3. Existing settings remain in Chrome sync s
 ## Setup
 
 - First things first, create a repository to which you would want the links to the liked content be added
-- Now add a file e.g. README.md. This is the file that will be holding your likes and you'll have to provide it while setting up the options in the step below.
+- Now add a file e.g. README.md. This is the file that will be holding your likes. The file path defaults to `README.md` if left blank in the options.
 - Right click the extension icon (thumb icon) in the bar and click the options page
 - At the options page, add the specified details
 
