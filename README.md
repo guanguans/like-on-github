@@ -44,5 +44,5 @@ Feel free to share, fork, enhance, create PRs or lock issues.
 
 ## License
 
-MIT &copy; [Adnan Ahmed](http://github.com/idnan)
+MIT &copy; [guanguans](http://github.com/guanguans)
 

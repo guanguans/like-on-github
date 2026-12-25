@@ -2,9 +2,9 @@
  * LikeOnGitHub
  *
  * This file is part of the LikeOnGitHub; an opensource Google Chrome extension
- * http://github.com/idnan/like-on-github
+ * http://github.com/guanguans/like-on-github
  *
- * MIT (c) Adnan Ahmed <mahradnan@hotmail.com>
+ * MIT (c) guanguans <ityaozm@gmail.com>
  */
 (function () {
 
