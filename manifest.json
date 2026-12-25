@@ -2,12 +2,9 @@
     "name": "Like on GitHub",
     "short_name": "LikeOnGitHub",
     "description": "Use this extension to save your links to your GitHub repo.",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "background": {
-        "scripts": [
-            "background.js"
-        ],
-        "persistent": false
+        "service_worker": "background.js"
     },
     "icons": {
         "16": "assets/icons/standard-16.png",
@@ -17,15 +14,29 @@
     },
     "permissions": [
         "storage",
-        "tabs",
+        "tabs"
+    ],
+    "host_permissions": [
         "http://*/*",
         "https://*/*"
     ],
-    "browser_action": {
+    "action": {
         "default_title": "Like on GitHub",
         "default_icon": "assets/icons/standard-16.png"
     },
-    "manifest_version": 2,
+    "content_scripts": [
+        {
+            "matches": ["http://*/*", "https://*/*"],
+            "css": ["assets/css/inject.css"],
+            "js": [
+                "assets/lib/jquery.js",
+                "assets/lib/keymaster.js",
+                "like-on-github.js"
+            ],
+            "run_at": "document_start"
+        }
+    ],
+    "manifest_version": 3,
     "homepage_url": "http://github.com/idnan",
     "options_page": "options.html"
 }

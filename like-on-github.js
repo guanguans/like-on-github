@@ -70,27 +70,6 @@
         },
     };
 
-    var Storage = {
-
-        /**
-         * Get value from storage
-         *
-         * @returns {string}
-         * @param callback
-         */
-        getRepoUrl: function (callback) {
-
-            chrome.extension.sendMessage({
-                type: 'getStorage',
-                params: {
-                    keys: ['owner', 'repo', 'path', 'token', 'committer_name', 'committer_email']
-                }
-            }, function (res) {
-                callback(res);
-            });
-        },
-    };
-
     /**
      * Configuration constants for the extension
      *
@@ -137,9 +116,6 @@
 
         // Key codes for certain actions
         ESCAPE_KEY: 27,
-
-        // REPO
-        BASE_URL: 'https://api.github.com/repos',
     };
 
     /**
@@ -149,8 +125,6 @@
      */
     var ActiveTab = {
 
-        activeTab: false,
-
         /**
          * Return current selected tab
          *
@@ -158,175 +132,61 @@
          */
         get: function (callback) {
 
-            let activeTab = ActiveTab.activeTab;
-
-            if (activeTab) {
-                callback(activeTab);
-            }
-
-            chrome.extension.sendMessage({type: 'getActiveTab'}, function (tab) {
-
-                if (!tab) {
-                    return false;
+            chrome.runtime.sendMessage({type: 'getActiveTab'}, function (tab) {
+                if (chrome.runtime.lastError) {
+                    showError(chrome.runtime.lastError.message);
+                    return;
                 }
-
-                ActiveTab.activeTab = tab;
-
-                callback(ActiveTab.activeTab);
+                callback(tab);
             });
         }
     };
 
-    var Repo = {
+    function showError(message) {
+        $(Config.EX_ERROR_CONTAINER).show();
+        $(Config.EX_ERROR_LINE).text(message);
+    }
 
-        commitLike: function (items) {
-
-            let repoUrl = `${Config.BASE_URL}/${items['owner']}/${items['repo']}/contents/${items['path']}`;
-            let auth = { Authorization: `token ${ items['token'] }` }
-
-            if (!repoUrl) {
-                return false;
+    function saveLike() {
+        chrome.runtime.sendMessage({
+            type: 'saveLike',
+            params: {
+                title: $(Config.EX_INPUT_TITLE).val(),
+                url: $(Config.EX_INPUT_URL).val(),
+                message: $(Config.EX_INPUT_COMMENT).val()
+            }
+        }, function (result) {
+            $(Config.EX_BTN_SAVE).removeClass('saving').text('Save');
+            if (chrome.runtime.lastError) {
+                showError(chrome.runtime.lastError.message);
+                return;
+            }
+            if (!result || !result.ok) {
+                showError(result && result.error ? result.error : 'Could not save the link.');
+                return;
             }
 
-            let activeTabTitle = $(Config.EX_INPUT_TITLE).val(),
-                activeTabUrl = $(Config.EX_INPUT_URL).val(),
-                commitMessage = $(Config.EX_INPUT_COMMENT).val();
-
-            fetch(repoUrl, { headers: auth })
-                .then(response => response.json())
-                .then(response => {
-
-                    let sha = response.sha,
-                        encodedContent = response.content,
-                        decodedContent = decodeURIComponent(escape(window.atob(encodedContent)));
-
-                    const dataToAppend = `- [${activeTabTitle}](${activeTabUrl}) \n`;
-
-                    // append data in the front
-                    decodedContent = Repo.appendDataBefore(dataToAppend, decodedContent);
-
-                    // decode content
-                    encodedContent = window.btoa(unescape(encodeURIComponent(decodedContent)));
-
-                    // prepare commit
-                    return {
-                        sha: sha,
-                        content: encodedContent,
-                        message: commitMessage,
-                        committer: {
-                            'name': items['committer_name'],
-                            'email': items['committer_email']
-                        }
-                    }
-                })
-                .then(commit => fetch(repoUrl, {
-                    method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...auth
-                    },
-                    body: JSON.stringify(commit)
-                }))
-                .then(success => {
-
-                    $(Config.EX_BTN_SAVE).text('Save');
-
-                    success.json().then((res) => {
-
-                        $(Config.EX_ERROR_CONTAINER).show();
-
-                        let message = '';
-                        if (success.status && success.status === 200) {
-                            message = 'Link pushed: <a href="' + res.commit.html_url + '" target="_blank">Click</a> (Popup will auto close after 5 secs)';
-
-                            // close the popup after 5 secs
-                            setTimeout(function () {
-                                Helper.closePopup();
-                            }, 5000);
-                        } else {
-                            message = res.message;
-                        }
-
-                        $(Config.EX_ERROR_LINE).html(message);
-                        $(Config.EX_BTN_SAVE).removeClass('saving');
-                    });
-                })
-                .catch(error => {
-                    $(Config.EX_BTN_SAVE).removeClass('saving').text('Save');
-                });
-        },
-
-        /**
-         * Append data in the front
-         * @param dataToAppend
-         * @param content
-         * @returns {String}
-         */
-        appendDataBefore: function (dataToAppend, content) {
-            // If the file is empty
-            if (content.trim().length === 0) {
-                content += '# today-i-liked \nContent that I liked. Saved using https://goo.gl/Wj595G \n';
+            var link;
+            try {
+                link = new URL(result.url);
+            } catch (error) {
+                showError('GitHub returned an invalid commit URL.');
+                return;
             }
-            const arr = content.split('###');
-            // if the length of arr is 1, then it is the first time to append data
-            if (arr.length === 1) {
-                arr[0] += Repo.getDateHeader();
-                arr[0] += dataToAppend;
-                content = arr.join('');
-            } else {
-                // if has not append data of currentDate, then append DateHeader
-                if (!Repo.isCurrentDateExists(content)) {
-                    arr[0] += Repo.getDateHeader();
-                    arr[0] += dataToAppend;
-                } else {    // if already have date then append to that
-                    arr[1] += dataToAppend;
-                }
-                content = arr.join('###');
+            if (link.protocol !== 'https:' || link.hostname !== 'github.com') {
+                showError('GitHub returned an invalid commit URL.');
+                return;
             }
-            return content;
-        },
 
-        /**
-         * Return date header
-         *
-         * @returns {string}
-         */
-        getDateHeader: function () {
-            return `\n### ${Repo.getCurrentDate()} \n`;
-        },
-
-        /**
-         * Check if current date already exists in the content
-         *
-         * @param content
-         * @returns {boolean}
-         */
-        isCurrentDateExists: function (content) {
-            return (content.indexOf(Repo.getCurrentDate()) !== -1);
-        },
-
-        /**
-         * Return current
-         *
-         * @returns {string}
-         */
-        getCurrentDate: function () {
-            const date = new Date();
-            return `${Repo.monthNames()[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;
-        },
-
-        /**
-         * Return month names
-         *
-         * @returns {string[]}
-         */
-        monthNames: function () {
-            return [
-                'January', 'February', 'March', 'April', 'May', 'June',
-                'July', 'August', 'September', 'October', 'November', 'December'
-            ];
-        },
-    };
+            $(Config.EX_ERROR_CONTAINER).show();
+            $(Config.EX_ERROR_LINE).empty().append('Link pushed: ')
+                .append($('<a>').attr({href: link.href, target: '_blank', rel: 'noopener noreferrer'}).text('Click'))
+                .append(' (Popup will auto close after 5 secs)');
+            setTimeout(function () {
+                Helper.closePopup();
+            }, 5000);
+        });
+    }
 
     /**
      * Main extension class
@@ -402,13 +262,7 @@
 
                     saveBtn.addClass('saving').text('Saving...');
 
-                    Storage.getRepoUrl(function (items) {
-
-                        // commit the like
-                        if (items) {
-                            Repo.commitLike(items);
-                        }
-                    });
+                    saveLike();
                 });
 
                 // master key binding for which extension will be enabled

@@ -1,104 +1,102 @@
 'use strict';
 
 chrome.runtime.onMessage.addListener(function (req, sender, sendResponse) {
-
-    var handler = {
-
-        /**
-         * Get active tab
-         *
-         * @returns {boolean}
-         */
-        getActiveTab: function () {
-
-            chrome.tabs.query({active: true, currentWindow: true}, function (tabs) {
-                sendResponse(tabs[0]);
-            });
-
-            return true;
-        },
-
-        /**
-         * Get active tab
-         *
-         * @returns {boolean}
-         */
-        getStorage: function (params) {
-
-            chrome.storage.sync.get(params.keys, function (items) {
-                sendResponse(items);
-            });
-
-            return true;
-        },
-    };
-
-    return handler[req.type](req.params);
-
-});
-
-chrome.browserAction.onClicked.addListener(function (tab) {
-    // @todo open the like on github window
-});
-
-chrome.tabs.onUpdated.addListener(function (tabId, changeInfo, tab) {
-
-    if (changeInfo.status !== 'loading')
+    if (sender.id !== chrome.runtime.id || !sender.tab || !req) {
         return;
+    }
 
-    // Inject the required assets
-    chrome.tabs.executeScript(tabId, {
-        code: 'var injected = window.likeOnGithubInjected; window.likeOnGithubInjected = true; injected;',
-        runAt: 'document_start'
-    }, function (res) {
+    if (req.type === 'getActiveTab') {
+        sendResponse(sender.tab);
+        return;
+    }
 
-        if (chrome.runtime.lastError ||  // don't continue if error
-            res[0]) // value of `injected` above: don't inject twice
-            return;
+    if (req.type === 'saveLike') {
+        saveLike(req.params).then(function (url) {
+            sendResponse({ok: true, url: url});
+        }).catch(function (error) {
+            sendResponse({ok: false, error: error.message});
+        });
+        return true;
+    }
+});
 
-        var cssFiles = [
-                'assets/css/inject.css'
-            ],
-            jsFiles = [
-                'assets/lib/jquery.js',
-                'assets/lib/keymaster.js',
-                'like-on-github.js'
-            ];
+async function saveLike(params) {
+    var items = await chrome.storage.sync.get([
+        'owner', 'repo', 'path', 'token', 'committer_name', 'committer_email'
+    ]);
 
-        eachTask([function (cb) {
-            return eachItem(cssFiles, inject('insertCSS'), cb);
-        }, function (cb) {
-            return eachItem(jsFiles, inject('executeScript'), cb);
-        }]);
+    if (!params || !params.title || !params.url || !params.message ||
+        !items.owner || !items.repo || !items.path || !items.token ||
+        !items.committer_name || !items.committer_email) {
+        throw new Error('Complete the extension settings and all required fields before saving.');
+    }
 
-        function inject(fn) {
-            return function (file, cb) {
-                chrome.tabs[fn](tabId, {file: file, runAt: 'document_start'}, cb);
-            };
-        }
+    var path = items.path.split('/').map(encodeURIComponent).join('/');
+    var repoUrl = 'https://api.github.com/repos/' + encodeURIComponent(items.owner) +
+        '/' + encodeURIComponent(items.repo) + '/contents/' + path;
+    var headers = {Authorization: 'token ' + items.token};
+    var file = await githubRequest(repoUrl, {headers: headers});
+
+    if (!file.sha || typeof file.content !== 'string' || file.encoding !== 'base64') {
+        throw new Error('GitHub did not return a readable file.');
+    }
+
+    var bytes = Uint8Array.from(atob(file.content.replace(/\s/g, '')), function (char) {
+        return char.charCodeAt(0);
+    });
+    var content = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+    content = appendDataBefore('- [' + params.title + '](' + params.url + ') \n', content);
+
+    var encoded = new TextEncoder().encode(content);
+    var binary = '';
+    for (var i = 0; i < encoded.length; i++) {
+        binary += String.fromCharCode(encoded[i]);
+    }
+
+    var result = await githubRequest(repoUrl, {
+        method: 'PUT',
+        headers: {
+            Authorization: headers.Authorization,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            sha: file.sha,
+            content: btoa(binary),
+            message: params.message,
+            committer: {name: items.committer_name, email: items.committer_email}
+        })
     });
 
-});
-
-function eachTask(tasks, done) {
-    (function next() {
-        var index = arguments.length <= 0 || arguments[0] === undefined ? 0 : arguments[0];
-
-        if (index === tasks.length) {
-            done && done();
-        } else {
-            tasks[index](function () {
-                return next(++index);
-            });
-        }
-    })();
+    if (!result.commit || !result.commit.html_url) {
+        throw new Error('GitHub did not return a commit URL.');
+    }
+    return result.commit.html_url;
 }
 
-function eachItem(arr, iter, done) {
-    var tasks = arr.map(function (item) {
-        return function (cb) {
-            return iter(item, cb);
-        };
-    });
-    return eachTask(tasks, done);
+async function githubRequest(url, options) {
+    var response = await fetch(url, options);
+    var data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.message || 'GitHub request failed (' + response.status + ').');
+    }
+    return data;
+}
+
+function appendDataBefore(dataToAppend, content) {
+    if (content.trim().length === 0) {
+        content += '# today-i-liked \nContent that I liked. Saved using https://goo.gl/Wj595G \n';
+    }
+    var date = new Date();
+    var months = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+    var currentDate = months[date.getMonth()] + ' ' + date.getDate() + ', ' + date.getFullYear();
+    var sections = content.split('###');
+    if (sections.length === 1 || content.indexOf(currentDate) === -1) {
+        sections[0] += '\n### ' + currentDate + ' \n' + dataToAppend;
+    } else {
+        sections[1] += dataToAppend;
+    }
+    return sections.join('###');
 }

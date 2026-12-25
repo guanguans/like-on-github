@@ -6,7 +6,9 @@ It makes it seem-less to create "today-i-read" repository where you put all the 
 ## Installation
 
 - Install it from the chrome webstore by following the URL: https://goo.gl/Wj595G
-- Or download the extension and [load it manually](http://superuser.com/questions/247651/how-does-one-install-an-extension-for-chrome-browser-from-the-local-file-system/247654#247654)
+- Or download the extension, open `chrome://extensions`, enable Developer mode, and choose **Load unpacked** to select the extension directory.
+
+The extension uses Chrome Manifest V3. Existing settings remain in Chrome sync storage when upgrading the same installed extension. After manually updating an unpacked installation, reload it on `chrome://extensions` and refresh open pages.
 
 ## Setup
 
@@ -26,6 +28,8 @@ It makes it seem-less to create "today-i-read" repository where you put all the 
 ## How to Use
 
 #### Press Cmd + Shift + L and a window will open where you can edit the link title and commit message. After verify the title/message click save and link will be saved in your GitHub repository.
+
+On Windows and Linux use Ctrl + Shift + L. The shortcut works on HTTP and HTTPS pages; Chrome's internal pages, the Chrome Web Store, and other restricted pages do not allow extension injection.
 
 ![How to Use](http://i.imgur.com/hUC9ed8r.png)
 
